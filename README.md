@@ -1,4 +1,13 @@
-# AskSnip
+<p align="center">
+  <img src="logo.png" width="120" alt="AskSnip Logo">
+</p>
+
+<h1 align="center">AskSnip</h1>
+
+<p align="center">
+  Your screen. Your AI. Your choice.
+</p>
+
 
 **Your screen. Your AI. Your choice.**
 
