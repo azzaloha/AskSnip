@@ -20,6 +20,28 @@ Simply select an area of your screen and let your preferred AI do the rest.
 ![Price](https://img.shields.io/badge/Price-Free-green)
 
 ---
+## Preview
+
+<table>
+  <tr>
+    <td align="center"><b>Settings</b></td>
+    <td align="center"><b>Screen Capture</b></td>
+  </tr>
+  <tr>
+    <td><img src="settings.png" width="100%"></td>
+    <td><img src="snipping.png" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Instant Answers</b></td>
+    <td align="center"><b>Follow-up Chat</b></td>
+  </tr>
+  <tr>
+    <td><img src="answer.png" width="100%"></td>
+    <td><img src="chat.png" width="100%"></td>
+  </tr>
+</table>
+
+---
 
 ## Features
 
