@@ -5,3 +5,5 @@ Math: bounded arithmetic verification uses the model's transcription, which may 
 Windows runtime, visual layout, live API and shortcut testing required. Native capture and focus behavior unchanged; no monitoring bypass. Genuine blur, geometry persistence and adaptive sizing remain unfinished.
 
 AskSnip v0.7: revised content routing, current-mode system instructions, shortcut registration with rollback, long equation fallback and single-instance guard. Windows runtime and live API tests pending. Normal focus behavior retained.
+
+Version 0.8: explicit shortcut recording button, modifier preview, Escape cancellation, and rollback on registration failure. Windows runtime testing required.

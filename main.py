@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLabel, QPushB
 import keyring, re, html, io
 from matplotlib.mathtext import math_to_image
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QKeySequenceEdit
+
 from sympy import Rational
 import ast, operator
 ROOT=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'Glance'; ROOT.mkdir(exist_ok=True)
@@ -22,7 +22,9 @@ class Hotkey(QAbstractNativeEventFilter):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
         if msg.message==0x0312 and msg.wParam==registered_id:
-            bridge.snip.emit(); return True,0
+            
+            if not settings.shortcut.recording: bridge.snip.emit()
+            return True,0
         return False,0
 class Capture(QWidget):
     def __init__(self,screen):
@@ -127,6 +129,48 @@ class Capsule(QWidget):
         p=QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(QPen(QColor(255,255,255,65))); p.setBrush(QColor(32,32,36,210)); p.drawRoundedRect(self.rect().adjusted(1,1,-1,-1),17,17)
     def mousePressEvent(self,e):
         if e.button()==Qt.LeftButton: self.windowHandle().startSystemMove()
+class ShortcutRecorder(QPushButton):
+    def __init__(self, value):
+        super().__init__(); self.value=value; self.recording=False
+        self.setText(value + "  |  Change"); self.clicked.connect(self.begin)
+    def begin(self):
+        if self.recording: return
+        self.recording=True; self.setFocus(); self.grabKeyboard()
+        self.setStyleSheet("background:#423653; border:1px solid #ad91e8;")
+        self.setText("Listening... press your shortcut")
+    def finish(self, value=None):
+        if self.recording:
+            self.recording=False; self.releaseKeyboard()
+        if value is not None: self.value=value
+        self.setText(self.value + "  |  Change")
+        self.setStyleSheet("background:#365b45;" if value is not None else "")
+        QTimer.singleShot(900, self.clear_confirmation)
+    def clear_confirmation(self):
+        if not self.recording: self.setStyleSheet("")
+    def keyPressEvent(self,e):
+        if not self.recording: return super().keyPressEvent(e)
+        e.accept()
+        if e.isAutoRepeat(): return
+        k=e.key()
+        if k==Qt.Key_Escape: self.finish(); return
+        mods=e.modifiers(); parts=[]
+        for flag,name,key in [(Qt.ControlModifier,"Ctrl",Qt.Key_Control),(Qt.AltModifier,"Alt",Qt.Key_Alt),(Qt.ShiftModifier,"Shift",Qt.Key_Shift),(Qt.MetaModifier,"Meta",Qt.Key_Meta)]:
+            if mods & flag or k==key: parts.append(name)
+        if k in (Qt.Key_Control,Qt.Key_Alt,Qt.Key_Shift,Qt.Key_Meta):
+            self.setText(" + ".join(parts)+" + ..."); return
+        if parts and (65<=k<=90 or 48<=k<=57):
+            self.finish("+".join(parts+[chr(k)])); return
+        self.setText("Use Ctrl, Alt or Shift + letter/digit")
+    def keyReleaseEvent(self,e):
+        if self.recording: e.accept()
+        else: super().keyReleaseEvent(e)
+    def focusOutEvent(self,e):
+        if self.recording: self.finish()
+        super().focusOutEvent(e)
+    def hideEvent(self,e):
+        if self.recording: self.finish()
+        super().hideEvent(e)
+
 class Settings(GlassWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle('AskSnip | Settings'); self.resize(350,510); l=self.shell("AskSnip · Settings"); self.panel.setStyleSheet("QWidget#glass { background: rgba(36,36,40,217); }")
@@ -138,7 +182,7 @@ class Settings(GlassWindow):
         l.addWidget(QLabel('Model ID')); self.model=QComboBox(); self.model.setEditable(True); self.model.addItem(prefs.get('openai_model','gpt-4.1-mini') if self.provider.currentText()=='OpenAI' else prefs.get('model','gemini-3.5-flash-lite')); l.addWidget(self.model)
         b=QPushButton("Test connection / find models"); b.clicked.connect(self.test); l.addWidget(b)
         self.status=QLabel(""); self.status.setWordWrap(True); self.status.setMaximumHeight(32); l.addWidget(self.status)
-        l.addWidget(QLabel("Capture shortcut")); self.shortcut=QKeySequenceEdit(QKeySequence(prefs.get("shortcut","Ctrl+Shift+Q"))); self.shortcut.setMaximumSequenceLength(1); self.shortcut.setFocusPolicy(Qt.StrongFocus); l.addWidget(self.shortcut); reset=QPushButton("Reset shortcut"); reset.clicked.connect(lambda: self.shortcut.setKeySequence(QKeySequence("Ctrl+Shift+Q"))); l.addWidget(reset)
+        l.addWidget(QLabel("Capture shortcut")); self.shortcut=ShortcutRecorder(prefs.get("shortcut","Ctrl+Shift+Q")); l.addWidget(self.shortcut); reset=QPushButton("Reset shortcut"); reset.clicked.connect(lambda: self.shortcut.finish("Ctrl+Shift+Q")); l.addWidget(reset)
         l.addWidget(QLabel('Answer preference')); self.mode=QComboBox(); self.mode.addItems(['Minimal','Balanced','Detailed']); self.mode.setCurrentText(prefs.get('mode','Balanced')); l.addWidget(self.mode)
         note=QLabel('Screenshots go to your selected AI provider. Avoid private information. OpenAI API usage may incur charges.'); note.setWordWrap(True); l.addWidget(note)
         self.save_button=QPushButton('Save settings'); self.save_button.clicked.connect(self.save); l.addWidget(self.save_button); self.provider.currentTextChanged.connect(self.switch_provider); self.save_timer=QTimer(self); self.save_timer.setSingleShot(True); self.save_timer.timeout.connect(lambda: self.save_button.setStyleSheet(''))
@@ -150,7 +194,7 @@ class Settings(GlassWindow):
     def save(self):
         old=dict(prefs)
         try:
-            provider=self.provider.currentText(); shortcut=self.shortcut.keySequence().toString()
+            provider=self.provider.currentText(); shortcut=self.shortcut.value
             if not self.key.text().strip() or not self.model.currentText().strip(): raise ValueError('Enter an API key and model.')
             prefs.update(provider=provider,mode=self.mode.currentText(),shortcut=shortcut)
             prefs['openai_model' if provider=='OpenAI' else 'model']=self.model.currentText().strip()
@@ -162,7 +206,7 @@ class Settings(GlassWindow):
             prefs.clear(); prefs.update(old)
             try: register_shortcut()
             except Exception: pass
-            QMessageBox.warning(self,'Settings',str(e)); return False
+            self.shortcut.finish(old.get("shortcut","Ctrl+Shift+Q")); QMessageBox.warning(self,'Settings',str(e)); return False
     def test(self):
         key=self.key.text().strip(); provider=self.provider.currentText(); self.status.setText("Checking connection...")
         def work():
@@ -328,7 +372,7 @@ registered_id=1
 registered_spec=None
 def register_shortcut():
     global registered_id, registered_spec
-    seq=QKeySequence(prefs.get('shortcut','Ctrl+Shift+Q')); parts=seq.toString().split('+'); key=parts[-1].upper(); mods=0x4000
+    parts=prefs.get('shortcut','Ctrl+Shift+Q').replace(' ','').split('+'); key=parts[-1].upper(); mods=0x4000
     for part,flag in [('Ctrl',2),('Shift',4),('Alt',1),('Meta',8)]:
         if part in parts: mods|=flag
     if len(key)!=1 or not key.isascii() or not key.isalnum() or mods==0x4000: raise ValueError('Use a modifier and a letter or digit.')
