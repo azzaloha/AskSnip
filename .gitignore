@@ -1,0 +1,32 @@
+# Private credentials
+.env
+.env.*
+*.key
+*.pem
+secrets.json
+credentials.json
+settings.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build files
+build/
+dist/
+*.spec
+*.exe
+
+# Editor settings
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.log
+
+# Windows
+Thumbs.db
+Desktop.ini
