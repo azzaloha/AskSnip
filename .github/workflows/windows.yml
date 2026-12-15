@@ -28,7 +28,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --onedir --windowed --name AskSnip --icon asksnip.ico --add-data "asksnip.ico;." main.py
 
-            - name: Include documentation
+      - name: Include documentation
         run: |
           Copy-Item LICENSE dist/AskSnip/
           Copy-Item THIRD_PARTY_LICENSES.md dist/AskSnip/
@@ -55,7 +55,9 @@ jobs:
                          ("license", "copying", "notice", "copyright")):
                       source = Path(package.locate_file(file))
                       if source.is_file():
-                          shutil.copy2(source, target / file.name)
+                          destination = target / file
+                          destination.parent.mkdir(parents=True, exist_ok=True)
+                          shutil.copy2(source, destination)
 
       - name: Upload application
         uses: actions/upload-artifact@v4
