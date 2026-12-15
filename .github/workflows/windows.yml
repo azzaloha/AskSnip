@@ -1,5 +1,8 @@
 name: Build AskSnip
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
