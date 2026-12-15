@@ -63,5 +63,25 @@ jobs:
       - name: Upload application
         uses: actions/upload-artifact@v4
         with:
+
+            - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Windows installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate installer checksum
+        run: |
+          $hash = (Get-FileHash installer/AskSnipSetup.exe -Algorithm SHA256).Hash
+          "$hash  AskSnipSetup.exe" | Out-File installer/SHA256.txt -Encoding ascii
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AskSnip-Installer
+          path: installer/
+
           name: AskSnip-Windows
           path: dist/AskSnip/
