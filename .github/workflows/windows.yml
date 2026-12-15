@@ -28,12 +28,34 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --onedir --windowed --name AskSnip --icon asksnip.ico --add-data "asksnip.ico;." main.py
 
-      - name: Include documentation
+            - name: Include documentation
         run: |
           Copy-Item LICENSE dist/AskSnip/
           Copy-Item THIRD_PARTY_LICENSES.md dist/AskSnip/
           Copy-Item PRIVACY.md dist/AskSnip/
           pip freeze | Out-File dist/AskSnip/dependency-versions.txt -Encoding utf8
+
+      - name: Collect dependency licenses
+        shell: python
+        run: |
+          import importlib.metadata as metadata
+          from pathlib import Path
+          import shutil
+
+          root = Path("dist/AskSnip/licenses")
+          root.mkdir(parents=True, exist_ok=True)
+
+          for package in metadata.distributions():
+              name = package.metadata["Name"]
+              target = root / name
+              target.mkdir(exist_ok=True)
+
+              for file in package.files or []:
+                  if any(word in file.name.lower() for word in
+                         ("license", "copying", "notice", "copyright")):
+                      source = Path(package.locate_file(file))
+                      if source.is_file():
+                          shutil.copy2(source, target / file.name)
 
       - name: Upload application
         uses: actions/upload-artifact@v4
