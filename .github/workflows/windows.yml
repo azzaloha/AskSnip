@@ -26,10 +26,17 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name AskSnip --icon asksnip.ico --add-data "asksnip.ico;." main.py
+          pyinstaller --noconfirm --clean --onedir --windowed --name AskSnip --icon asksnip.ico --add-data "asksnip.ico;." main.py
 
-      - name: Upload executable
+      - name: Include documentation
+        run: |
+          Copy-Item LICENSE dist/AskSnip/
+          Copy-Item THIRD_PARTY_LICENSES.md dist/AskSnip/
+          Copy-Item PRIVACY.md dist/AskSnip/
+          pip freeze | Out-File dist/AskSnip/dependency-versions.txt -Encoding utf8
+
+      - name: Upload application
         uses: actions/upload-artifact@v4
         with:
           name: AskSnip-Windows
-          path: dist/AskSnip.exe
+          path: dist/AskSnip/
