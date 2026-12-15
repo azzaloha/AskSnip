@@ -1,4 +1,4 @@
-name: Build Glance
+name: Build AskSnip
 
 on:
   workflow_dispatch:
@@ -18,16 +18,15 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
 
       - name: Build executable
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name Glance main.py
+          pyinstaller --noconfirm --clean --onefile --windowed --name AskSnip --icon asksnip.ico --add-data "asksnip.ico;." main.py
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: Glance-Windows
-          path: dist/Glance.exe
+          name: AskSnip-Windows
+          path: dist/AskSnip.exe
