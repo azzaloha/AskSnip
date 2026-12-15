@@ -33,6 +33,7 @@ jobs:
           Copy-Item LICENSE dist/AskSnip/
           Copy-Item THIRD_PARTY_LICENSES.md dist/AskSnip/
           Copy-Item PRIVACY.md dist/AskSnip/
+          Copy-Item LIBRARY_SOURCE.md dist/AskSnip/
           pip freeze | Out-File dist/AskSnip/dependency-versions.txt -Encoding utf8
 
       - name: Collect dependency licenses
