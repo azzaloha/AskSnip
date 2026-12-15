@@ -9,3 +9,5 @@ AskSnip v0.7: revised content routing, current-mode system instructions, shortcu
 Version 0.8: explicit shortcut recording button, modifier preview, Escape cancellation, and rollback on registration failure. Windows runtime testing required.
 
 Version 0.9: BYOK provider expansion. Gemini, OpenAI, Claude (Anthropic native messages), Grok, DeepSeek, OpenRouter, Groq, Mistral, Ollama and custom OpenAI-compatible base URLs. Model IDs are user-selectable; listing does not establish vision support. DeepSeek text-only models cannot analyze screenshots. Custom endpoints require HTTPS except loopback HTTP. Keys remain in OS credential storage; endpoint and model preferences are local. Only use trusted endpoints. No live provider or Windows runtime testing performed. Upload main.py and README.txt; existing build workflow and dependencies unchanged.
+
+Version 1.0: settings panel opacity increased from 85% to 95%; settings input fields and dropdowns use opaque backgrounds. Answer window and compact capsule unchanged. Windows visual testing pending.

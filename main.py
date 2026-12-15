@@ -205,7 +205,7 @@ class ShortcutRecorder(QPushButton):
 
 class Settings(GlassWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle('AskSnip | Settings'); self.resize(350,570); l=self.shell("AskSnip · Settings"); self.panel.setStyleSheet("QWidget#glass { background: rgba(36,36,40,217); }")
+        super().__init__(); self.setWindowTitle('AskSnip | Settings'); self.resize(350,570); l=self.shell("AskSnip · Settings"); self.panel.setStyleSheet("QWidget#glass { background: rgba(36,36,40,242); } QLineEdit, QComboBox, QKeySequenceEdit { background: #39393f; } QComboBox QLineEdit { background: #39393f; }")
         self.provider=QComboBox(); self.provider.addItems(list(PROVIDERS)); self.provider.setCurrentText(prefs.get('provider','Gemini')); l.addWidget(self.provider)
         self.endpoint_label=QLabel('API base URL'); l.addWidget(self.endpoint_label); self.endpoint=QLineEdit(); l.addWidget(self.endpoint); self.endpoint.setText(endpoint_for(self.provider.currentText())); self.endpoint_label.setVisible(self.provider.currentText() in ('Custom API','Ollama')); self.endpoint.setVisible(self.provider.currentText() in ('Custom API','Ollama')); l.addWidget(QLabel('API key (optional for local Ollama)'))
         self.key=QLineEdit(); self.key.setEchoMode(QLineEdit.Password); l.addWidget(self.key)
