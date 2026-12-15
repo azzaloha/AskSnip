@@ -13,6 +13,38 @@ ROOT=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'Glance'; ROOT.mkdir(exist
 FILE=ROOT/'settings.json'
 try: prefs=json.loads(FILE.read_text())
 except Exception: prefs={}
+# Provider endpoints are explicit; custom endpoints use the OpenAI chat format.
+PROVIDERS={
+ 'Gemini':('', 'gemini-3.5-flash-lite'),
+ 'OpenAI':('https://api.openai.com/v1','gpt-4.1-mini'),
+ 'Claude':('https://api.anthropic.com/v1',''),
+ 'Grok':('https://api.x.ai/v1',''),
+ 'DeepSeek':('https://api.deepseek.com/v1',''),
+ 'OpenRouter':('https://openrouter.ai/api/v1',''),
+ 'Groq':('https://api.groq.com/openai/v1',''),
+ 'Mistral':('https://api.mistral.ai/v1',''),
+ 'Ollama':('http://localhost:11434/v1',''),
+ 'Custom API':('',''),
+}
+def model_for(provider):
+    return prefs.get('provider_models',{}).get(provider,prefs.get('model','gemini-3.5-flash-lite') if provider=='Gemini' else prefs.get('openai_model','gpt-4.1-mini') if provider=='OpenAI' else PROVIDERS[provider][1])
+def endpoint_for(provider):
+    return prefs.get('provider_endpoints',{}).get(provider,PROVIDERS[provider][0]) if provider in ('Custom API','Ollama') else PROVIDERS[provider][0]
+def validate_endpoint(url):
+    from urllib.parse import urlsplit
+    u=urlsplit(url)
+    if not u.hostname or u.username or u.password or u.query or u.fragment or (u.scheme!='https' and not (u.scheme=='http' and u.hostname in ('localhost','127.0.0.1','::1'))):
+        raise ValueError('Use an HTTPS API base URL, or HTTP on localhost only.')
+    return url.rstrip('/')
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+opener=urllib.request.build_opener(NoRedirect())
+def api_json(url,headers,payload=None,timeout=60):
+    req=urllib.request.Request(url,headers=headers,data=None if payload is None else json.dumps(payload).encode())
+    with opener.open(req,timeout=timeout) as r: return json.load(r)
+def provider_headers(provider,key):
+    if provider=='Claude': return {'x-api-key':key,'anthropic-version':'2023-06-01','Content-Type':'application/json'}
+    return {'Content-Type':'application/json',**({'Authorization':'Bearer '+key} if key else {})}
 class Bridge(QObject):
     result=Signal(object)
     snip=Signal()
@@ -173,31 +205,32 @@ class ShortcutRecorder(QPushButton):
 
 class Settings(GlassWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle('AskSnip | Settings'); self.resize(350,510); l=self.shell("AskSnip · Settings"); self.panel.setStyleSheet("QWidget#glass { background: rgba(36,36,40,217); }")
-        self.provider=QComboBox(); self.provider.addItems(['Gemini','OpenAI']); self.provider.setCurrentText(prefs.get('provider','Gemini')); l.addWidget(self.provider)
-        l.addWidget(QLabel('API key'))
+        super().__init__(); self.setWindowTitle('AskSnip | Settings'); self.resize(350,570); l=self.shell("AskSnip · Settings"); self.panel.setStyleSheet("QWidget#glass { background: rgba(36,36,40,217); }")
+        self.provider=QComboBox(); self.provider.addItems(list(PROVIDERS)); self.provider.setCurrentText(prefs.get('provider','Gemini')); l.addWidget(self.provider)
+        self.endpoint_label=QLabel('API base URL'); l.addWidget(self.endpoint_label); self.endpoint=QLineEdit(); l.addWidget(self.endpoint); self.endpoint.setText(endpoint_for(self.provider.currentText())); self.endpoint_label.setVisible(self.provider.currentText() in ('Custom API','Ollama')); self.endpoint.setVisible(self.provider.currentText() in ('Custom API','Ollama')); l.addWidget(QLabel('API key (optional for local Ollama)'))
         self.key=QLineEdit(); self.key.setEchoMode(QLineEdit.Password); l.addWidget(self.key)
         try: self.key.setText(keyring.get_password('Glance',self.provider.currentText()) or '')
         except Exception: pass
-        l.addWidget(QLabel('Model ID')); self.model=QComboBox(); self.model.setEditable(True); self.model.addItem(prefs.get('openai_model','gpt-4.1-mini') if self.provider.currentText()=='OpenAI' else prefs.get('model','gemini-3.5-flash-lite')); l.addWidget(self.model)
+        l.addWidget(QLabel('Model ID')); self.model=QComboBox(); self.model.setEditable(True); self.model.addItem(model_for(self.provider.currentText())); l.addWidget(self.model)
         b=QPushButton("Test connection / find models"); b.clicked.connect(self.test); l.addWidget(b)
         self.status=QLabel(""); self.status.setWordWrap(True); self.status.setMaximumHeight(32); l.addWidget(self.status)
         l.addWidget(QLabel("Capture shortcut")); self.shortcut=ShortcutRecorder(prefs.get("shortcut","Ctrl+Shift+Q")); l.addWidget(self.shortcut); reset=QPushButton("Reset shortcut"); reset.clicked.connect(lambda: self.shortcut.finish("Ctrl+Shift+Q")); l.addWidget(reset)
         l.addWidget(QLabel('Answer preference')); self.mode=QComboBox(); self.mode.addItems(['Minimal','Balanced','Detailed']); self.mode.setCurrentText(prefs.get('mode','Balanced')); l.addWidget(self.mode)
-        note=QLabel('Screenshots go to your selected AI provider. Avoid private information. OpenAI API usage may incur charges.'); note.setWordWrap(True); l.addWidget(note)
+        note=QLabel('Screenshots go to your selected AI provider. Avoid private information. Provider usage may incur charges. Choose an image-capable model.'); note.setWordWrap(True); l.addWidget(note)
         self.save_button=QPushButton('Save settings'); self.save_button.clicked.connect(self.save); l.addWidget(self.save_button); self.provider.currentTextChanged.connect(self.switch_provider); self.save_timer=QTimer(self); self.save_timer.setSingleShot(True); self.save_timer.timeout.connect(lambda: self.save_button.setStyleSheet(''))
         b=QPushButton('Capture screen'); b.clicked.connect(self.capture); l.addWidget(b); self.add_grip(l)
     def switch_provider(self, provider):
         try: self.key.setText(keyring.get_password('Glance',provider) or '')
         except Exception: self.key.clear()
-        self.model.clear(); self.model.addItem(prefs.get('openai_model','gpt-4.1-mini') if provider=='OpenAI' else prefs.get('model','gemini-3.5-flash-lite'))
+        self.endpoint.setText(endpoint_for(provider)); self.endpoint.setVisible(provider in ('Custom API','Ollama')); self.endpoint_label.setVisible(provider in ('Custom API','Ollama')); self.model.clear(); self.model.addItem(model_for(provider))
     def save(self):
         old=dict(prefs)
         try:
             provider=self.provider.currentText(); shortcut=self.shortcut.value
-            if not self.key.text().strip() or not self.model.currentText().strip(): raise ValueError('Enter an API key and model.')
+            if (not self.key.text().strip() and provider not in ('Ollama','Custom API')) or not self.model.currentText().strip(): raise ValueError('Enter an API key and model.')
             prefs.update(provider=provider,mode=self.mode.currentText(),shortcut=shortcut)
-            prefs['openai_model' if provider=='OpenAI' else 'model']=self.model.currentText().strip()
+            prefs['provider_models']={**prefs.get('provider_models',{}),provider:self.model.currentText().strip()}
+            if provider in ('Ollama','Custom API'): prefs['provider_endpoints']={**prefs.get('provider_endpoints',{}),provider:validate_endpoint(self.endpoint.text().strip())}
             register_shortcut(); keyring.set_password('Glance',provider,self.key.text().strip())
             tmp=FILE.with_suffix('.tmp'); tmp.write_text(json.dumps(prefs)); tmp.replace(FILE)
             answer.mode.blockSignals(True); answer.mode.setCurrentText(self.mode.currentText()); answer.mode.blockSignals(False)
@@ -208,12 +241,12 @@ class Settings(GlassWindow):
             except Exception: pass
             self.shortcut.finish(old.get("shortcut","Ctrl+Shift+Q")); QMessageBox.warning(self,'Settings',str(e)); return False
     def test(self):
-        key=self.key.text().strip(); provider=self.provider.currentText(); self.status.setText("Checking connection...")
+        key=self.key.text().strip(); provider=self.provider.currentText(); endpoint=self.endpoint.text().strip(); self.status.setText('Checking connection...'); self.provider.setEnabled(False)
         def work():
             try:
-                if provider=='OpenAI':
-                    with urllib.request.urlopen(urllib.request.Request('https://api.openai.com/v1/models',headers={'Authorization':'Bearer '+key}),timeout=20) as r: obj=json.load(r)
-                    bridge.models.emit([m['id'] for m in obj.get('data',[]) if m['id'].startswith(('gpt-4o','gpt-4.1','gpt-5'))]); return
+                if provider!='Gemini':
+                    obj=api_json(validate_endpoint(endpoint)+'/models',provider_headers(provider,key),timeout=20)
+                    bridge.models.emit([m['id'] for m in obj.get('data',[]) if 'id' in m]); return
                 models=[]; token=""
                 while True:
                     from urllib.parse import urlencode
@@ -226,6 +259,7 @@ class Settings(GlassWindow):
             except Exception as e: bridge.models.emit(str(e))
         threading.Thread(target=work,daemon=True).start()
     def show_models(self, result):
+        self.provider.setEnabled(True)
         if isinstance(result,str): self.status.setText(result); return
         old=self.model.currentText(); self.model.clear(); self.model.addItems(result); self.model.setCurrentText(old if old in result else next((m for m in result if "flash" in m), result[0] if result else old)); self.status.setText(f"Key accepted. {len(result)} models found; image support varies.")
     def capture(self):
@@ -291,7 +325,7 @@ def start_capture():
     if active or (capture is not None and capture.isVisible()): return
     try: key=keyring.get_password('Glance',prefs.get('provider','Gemini'))
     except Exception: key=None
-    if not key: settings.restore_window(); settings.raise_(); return
+    if not key and prefs.get('provider') not in ('Ollama','Custom API'): settings.restore_window(); settings.raise_(); return
     answer.dismiss_capsule(); answer.hide(); screen=app.screenAt(QCursor.pos()) or app.primaryScreen(); capture=Capture(screen); capture.show(); capture.activateWindow(); capture.setFocus()
 def ask(data, follow=None, regenerate=False):
     global active
@@ -302,7 +336,7 @@ def ask(data, follow=None, regenerate=False):
     try: key=keyring.get_password('Glance',prefs.get('provider','Gemini'))
     except Exception:
         finish(('Unable to read API key. Open Settings and save your key again.',[])); return
-    provider=prefs.get('provider','Gemini'); model=prefs.get('openai_model','gpt-4.1-mini') if provider=='OpenAI' else prefs.get('model','gemini-3.5-flash-lite'); mode=answer.mode.currentText()
+    provider=prefs.get('provider','Gemini'); model=model_for(provider); endpoint=endpoint_for(provider); mode=answer.mode.currentText()
     history=list(answer.history); image=answer.image
     def worker():
         try:
@@ -315,7 +349,17 @@ def ask(data, follow=None, regenerate=False):
             contents=list(history)
             if follow is None: contents=[{'role':'user','parts':[{'inline_data':{'mime_type':'image/png','data':base64.b64encode(image).decode()}}]}]
             else: contents.append({'role':'user','parts':[{'text':follow}]})
-            if provider=='OpenAI':
+            if provider=='Claude':
+                messages=[]
+                for item in contents:
+                    parts=[]
+                    for part in item['parts']:
+                        if 'text' in part: parts.append({'type':'text','text':part['text']})
+                        elif 'inline_data' in part: parts.append({'type':'image','source':{'type':'base64','media_type':'image/png','data':part['inline_data']['data']}})
+                    messages.append({'role':'assistant' if item['role']=='model' else 'user','content':parts})
+                result=api_json(endpoint+'/messages',provider_headers(provider,key),{'model':model,'system':prompt,'max_tokens':4096,'messages':messages})
+                text='\n'.join(p['text'] for p in result.get('content',[]) if p.get('type')=='text') or 'No answer returned.'
+            elif provider!='Gemini':
                 messages=[{"role":"system","content":prompt}]
                 for item in contents:
                     parts=[]
@@ -323,8 +367,7 @@ def ask(data, follow=None, regenerate=False):
                         if 'text' in part: parts.append({'type':'text','text':part['text']})
                         elif 'inline_data' in part: parts.append({'type':'image_url','image_url':{'url':'data:image/png;base64,'+part['inline_data']['data']}})
                     messages.append({'role':'assistant' if item['role']=='model' else 'user','content':parts})
-                req=urllib.request.Request('https://api.openai.com/v1/chat/completions',data=json.dumps({'model':model,'messages':messages}).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+key})
-                with urllib.request.urlopen(req,timeout=60) as res: result=json.load(res)
+                result=api_json(validate_endpoint(endpoint)+'/chat/completions',provider_headers(provider,key),{'model':model,'messages':messages})
                 text=result['choices'][0]['message']['content'] or 'No answer returned.'
             else:
                 payload={'contents':contents,'system_instruction':{'parts':[{'text':prompt}]}} 
